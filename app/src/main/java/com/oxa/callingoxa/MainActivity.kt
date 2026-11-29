@@ -340,8 +340,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onResume() {
-        super.onResume()
-        updateStatus()
+    super.onResume()
+    if (Prefs.active(this) && nextMissing() == -1) {
+        ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))
+    }
+    updateStatus()
     }
 
     override fun onPause() {
@@ -409,15 +412,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatus() {
-        val missing = nextMissing()
-        val acc = VolumeAccessibilityService.running
-        status.text = when {
-            missing != -1 -> "Faltan permisos"
-            !acc -> "Falta activar CallingOxa en Accesibilidad"
-            else -> "Todo listo"
-        }
-        permBtn.visibility = if (missing == -1) View.GONE else View.VISIBLE
-        toggleLabel.text = if (Prefs.active(this)) "DESACTIVAR" else "ACTIVAR"
+    val missing = nextMissing()
+    status.text = when {
+        missing != -1 -> "Faltan permisos"
+        Prefs.active(this) -> "Activo"
+        else -> "Todo listo"
+    }
+    permBtn.visibility = if (missing == -1) View.GONE else View.VISIBLE
+    toggleLabel.text = if (Prefs.active(this)) "DESACTIVAR" else "ACTIVAR"
     }
 
     private fun toggleService() {

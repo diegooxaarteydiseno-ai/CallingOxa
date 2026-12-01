@@ -360,10 +360,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openAccessibilitySettings() {
-        val detailIntent = Intent(
-            Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS,
-            Uri.fromParts("package", packageName, null)
-        )
+        val serviceComponent = ComponentName(this, VolumeAccessibilityService::class.java)
+        val detailIntent = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+            .putExtra(Intent.EXTRA_COMPONENT_NAME, serviceComponent)
         try {
             startActivity(detailIntent)
         } catch (_: Exception) {

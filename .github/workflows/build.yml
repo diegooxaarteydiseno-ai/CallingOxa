@@ -14,18 +14,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Revisar firma
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: |
-          ls -l callingoxa.jks
-          sha256sum callingoxa.jks
-          keytool -list -keystore callingoxa.jks -storepass "$KEYSTORE_PASSWORD" || true
       - name: Compilar
         run: gradle assembleDebug
-        env:
-          KEYSTORE_FILE: ${{ github.workspace }}/callingoxa.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      - name: Diagnosticar servicio de accesibilidad
+        run: |
+          echo "=== MANIFESTS MERGED ==="
+          find app/build/intermediates -path '*merged_manifests*' -name AndroidManifest.xml -type f -print -exec cat {} \;
+          echo "=== APK MANIFEST ==="
+          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt dump xmltree app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep -A18 -B4 -E 'VolumeAccessibilityService|accessibilityservice|BIND_ACCESSIBILITY_SERVICE' || true
       - uses: actions/upload-artifact@v4
         with:
           name: CallingOxa-apk

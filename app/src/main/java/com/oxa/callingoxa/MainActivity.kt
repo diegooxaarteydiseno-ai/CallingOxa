@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -340,11 +341,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onResume() {
-    super.onResume()
-    if (Prefs.active(this) && nextMissing() == -1) {
-        ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))
+        super.onResume()
+        if (Prefs.active(this) && nextMissing() == -1 && accessibilityEnabled()) {
+            ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))
+        }
+        updateStatus()
     }
-    updateStatus()
+
+    private fun accessibilityEnabled(): Boolean {
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val expected = ComponentName(this, VolumeAccessibilityService::class.java)
+        return enabledServices.split(':').any {
+            ComponentName.unflattenFromString(it) == expected
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        val detailIntent = Intent(
+            Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        )
+        try {
+            startActivity(detailIntent)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
     }
 
     override fun onPause() {
@@ -412,14 +436,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatus() {
-    val missing = nextMissing()
-    status.text = when {
-        missing != -1 -> "Faltan permisos"
-        Prefs.active(this) -> "Activo"
-        else -> "Todo listo"
-    }
-    permBtn.visibility = if (missing == -1) View.GONE else View.VISIBLE
-    toggleLabel.text = if (Prefs.active(this)) "DESACTIVAR" else "ACTIVAR"
+        val missing = nextMissing()
+        val accessibilityOn = accessibilityEnabled()
+        status.text = when {
+            missing != -1 -> "Faltan permisos del teléfono"
+            !accessibilityOn -> "Falta activar CallingOxa en Accesibilidad"
+            Prefs.active(this) -> "Activo"
+            else -> "Accesibilidad habilitada · listo para activar"
+        }
+        permBtn.visibility = if (missing == -1) View.GONE else View.VISIBLE
+        toggleLabel.text = if (Prefs.active(this)) "DESACTIVAR" else "ACTIVAR"
     }
 
     private fun toggleService() {
@@ -429,7 +455,7 @@ class MainActivity : AppCompatActivity() {
             updateStatus()
             return
         }
-        if (!VolumeAccessibilityService.running) {
+        if (!accessibilityEnabled()) {
             AlertDialog.Builder(this)
                 .setTitle("Uso del servicio de accesibilidad")
                 .setMessage(
@@ -443,8 +469,8 @@ class MainActivity : AppCompatActivity() {
                         "cambiarán el volumen del teléfono.\n\n" +
                         "Para activarlo, habilita CallingOxa en los ajustes de Accesibilidad."
                 )
-                .setPositiveButton("Acepto") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                 .setPositiveButton("Acepto") { _, _ ->
+                    openAccessibilitySettings()
                 }
                 .setNegativeButton("No acepto", null)
                 .setCancelable(false)
@@ -452,6 +478,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Prefs.setActive(this, true)
+        ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))
         updateStatus()
     }
 }

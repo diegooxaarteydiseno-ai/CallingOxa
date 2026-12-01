@@ -21,7 +21,11 @@ jobs:
           echo "=== MANIFESTS MERGED ==="
           find app/build/intermediates -path '*merged_manifests*' -name AndroidManifest.xml -type f -print -exec cat {} \;
           echo "=== APK MANIFEST ==="
-          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt dump xmltree app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep -A18 -B4 -E 'VolumeAccessibilityService|accessibilityservice|BIND_ACCESSIBILITY_SERVICE' || true
+          AAPT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -A18 -B4 -E 'VolumeAccessibilityService|accessibilityservice|BIND_ACCESSIBILITY_SERVICE'
+          echo "=== ACCESSIBILITY CONFIG INSIDE APK ==="
+          "$AAPT" dump xmltree "$APK" res/xml/accessibility_config.xml
       - uses: actions/upload-artifact@v4
         with:
           name: CallingOxa-apk

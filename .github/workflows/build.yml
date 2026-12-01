@@ -16,6 +16,9 @@ jobs:
           gradle-version: 8.9
       - name: Compilar
         run: gradle assembleDebug
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/callingoxa.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       - name: Diagnosticar servicio de accesibilidad
         run: |
           echo "=== MANIFESTS MERGED ==="

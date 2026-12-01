@@ -14,12 +14,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Preparar firma
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/firma.jks"
+      - name: Revisar firma
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          ls -l callingoxa.jks
+          sha256sum callingoxa.jks
+          keytool -list -keystore callingoxa.jks -storepass "$KEYSTORE_PASSWORD" || true
       - name: Compilar
         run: gradle assembleDebug
         env:
-          KEYSTORE_FILE: ${{ runner.temp }}/firma.jks
+          KEYSTORE_FILE: ${{ github.workspace }}/callingoxa.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:

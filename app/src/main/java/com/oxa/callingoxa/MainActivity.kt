@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 .setPositiveButton("Continuar") { _, _ ->
                     Prefs.setSetupDone(this)
-                    requestNext()
+                    continueSetup()
                 }
                 .setCancelable(false)
                 .show()
@@ -346,6 +346,50 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))
         }
         updateStatus()
+        if (Prefs.setupDone(this)) continueSetup()
+    }
+
+    private var askedNotif = false
+    private var askedFull = false
+    private var guideShown = false
+
+    // Flujo de instalación: notificaciones -> pantalla completa -> guía de accesibilidad
+    private fun continueSetup() {
+        when {
+            nextMissing() == 0 && !askedNotif -> {
+                askedNotif = true
+                requestNext()
+            }
+            nextMissing() == 2 && !askedFull -> {
+                askedFull = true
+                requestNext()
+            }
+            !accessibilityEnabled() && !guideShown -> {
+                guideShown = true
+                showAccessibilityGuide()
+            }
+        }
+    }
+
+    private fun showAccessibilityGuide() {
+        AlertDialog.Builder(this)
+            .setTitle("Un último paso: Accesibilidad")
+            .setMessage(
+                "Te vamos a llevar a los ajustes de Accesibilidad para que nos des permiso.\n\n" +
+                    "1. Entra en \"Aplicaciones instaladas\" (o \"Servicios descargados\").\n" +
+                    "2. Pulsa CallingOxa.\n" +
+                    "3. Activa el interruptor y pulsa Permitir.\n\n" +
+                    "Cuando lo actives, volverás automáticamente a esta pantalla.\n\n" +
+                    "Si el interruptor aparece bloqueado, ve a Ajustes > Aplicaciones > " +
+                    "CallingOxa > menú de tres puntos y pulsa \"Permitir ajustes restringidos\"."
+            )
+            .setPositiveButton("Ir a Accesibilidad") { _, _ ->
+                Prefs.setWaitingAccessibility(this, true)
+                openAccessibilitySettings()
+            }
+            .setNegativeButton("Ahora no", null)
+            .setCancelable(false)
+            .show()
     }
 
     private fun accessibilityEnabled(): Boolean {
@@ -360,6 +404,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openAccessibilitySettings() {
+        Prefs.setWaitingAccessibility(this, true)
         val serviceComponent = ComponentName(this, VolumeAccessibilityService::class.java)
         val detailIntent = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
             .putExtra(Intent.EXTRA_COMPONENT_NAME, serviceComponent)

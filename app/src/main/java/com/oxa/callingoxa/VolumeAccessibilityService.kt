@@ -32,6 +32,24 @@ class VolumeAccessibilityService : AccessibilityService() {
         )
         ch.setSound(null, null)
         nm.createNotificationChannel(ch)
+        returnToApp()
+    }
+
+    // Al activar el servicio desde Accesibilidad, vuelve solo a la pantalla de CallingOxa
+    private fun returnToApp() {
+        if (!Prefs.waitingAccessibility(this)) return
+        Prefs.setWaitingAccessibility(this, false)
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            )
+        } catch (e: Exception) {
+            // Si Android lo bloquea, el usuario vuelve con el botón atrás
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}

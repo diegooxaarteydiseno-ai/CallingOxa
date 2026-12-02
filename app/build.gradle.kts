@@ -11,8 +11,8 @@ android {
         applicationId = "com.oxa.callingoxa"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     signingConfigs {
@@ -23,6 +23,9 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = "callingoxa"
                 keyPassword = System.getenv("KEYSTORE_PASSWORD")
+                // Include legacy v1 and modern v2 signatures for broader installer compatibility.
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }

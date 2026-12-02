@@ -8,12 +8,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        // Paquete nuevo para evitar conflictos con instalaciones/firma/versiones anteriores.
-        applicationId = "com.oxa.callingoxa.recovery"
+        applicationId = "com.oxa.callingoxa"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.4"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -24,8 +23,6 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = "callingoxa"
                 keyPassword = System.getenv("KEYSTORE_PASSWORD")
-                enableV1Signing = true
-                enableV2Signing = true
             }
         }
     }
@@ -35,10 +32,6 @@ android {
             if (System.getenv("KEYSTORE_FILE") != null) {
                 signingConfig = signingConfigs.getByName("fija")
             }
-        }
-        getByName("release") {
-            signingConfig = signingConfigs.getByName("fija")
-            isMinifyEnabled = false
         }
     }
 

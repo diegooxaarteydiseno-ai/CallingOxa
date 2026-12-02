@@ -22,7 +22,7 @@ jobs:
       - name: Diagnosticar APK y accesibilidad
         run: |
           echo "=== MANIFESTS MERGED ==="
-          find app/build/intermediates -path '*merged_manifests*' -name AndroidManifest.xml -type f -print -exec cat {} \\;
+          find app/build/intermediates -path '*merged_manifests*' -name AndroidManifest.xml -type f -print
           echo "=== APK BADGING ==="
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           AAPT="$BUILD_TOOLS/aapt"

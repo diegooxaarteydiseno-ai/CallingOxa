@@ -11,8 +11,8 @@ android {
         applicationId = "com.oxa.callingoxa"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {
@@ -23,6 +23,8 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = "callingoxa"
                 keyPassword = System.getenv("KEYSTORE_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
@@ -32,6 +34,10 @@ android {
             if (System.getenv("KEYSTORE_FILE") != null) {
                 signingConfig = signingConfigs.getByName("fija")
             }
+        }
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("fija")
+            isMinifyEnabled = false
         }
     }
 

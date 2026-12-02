@@ -8,11 +8,12 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.oxa.callingoxa"
+        // Paquete nuevo para evitar conflictos con instalaciones/firma/versiones anteriores.
+        applicationId = "com.oxa.callingoxa.recovery"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 1
+        versionName = "1.4"
     }
 
     signingConfigs {

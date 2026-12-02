@@ -1,0 +1,85 @@
+name: APK de prueba (varias variantes)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/pruebas.yml"
+jobs:
+  variantes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Preparar carpeta de salida
+        run: mkdir -p salida
+
+      - name: A - app actual, firma CallingOxa
+        run: |
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk salida/A-actual-firma-oxa.apk
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/callingoxa.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+
+      - name: B - app actual, firma debug estandar
+        run: |
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk salida/B-actual-firma-debug.apk
+
+      - name: C - sin servicio de accesibilidad, firma debug
+        run: |
+          python3 - <<'PY'
+          import re
+          p = "app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          s = re.sub(r"\s*<service\s+android:name=\"\.VolumeAccessibilityService\".*?</service>", "", s, flags=re.S)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk salida/C-sin-accesibilidad-firma-debug.apk
+
+      - name: D - manifiesto minimo (solo pantallas), firma debug
+        run: |
+          cat > app/src/main/AndroidManifest.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:icon="@drawable/ic_launcher"
+                  android:label="CallingOxa"
+                  android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <activity android:name=".CallActivity" android:exported="false" />
+              </application>
+          </manifest>
+          XML
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk salida/D-manifiesto-minimo-firma-debug.apk
+
+      - name: Diagnostico de cada APK
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          for f in salida/*.apk; do
+            echo "=================== $f"
+            ls -l "$f"
+            "$BT/zipalign" -c -P 16 -v 4 "$f" | tail -3 || echo "ZIPALIGN: FALLA"
+            "$BT/apksigner" verify --verbose "$f" | head -8 || echo "FIRMA: FALLA"
+            "$BT/aapt" dump badging "$f" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission)" || true
+            unzip -v "$f" | grep -E "resources.arsc|AndroidManifest|classes" || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APK-pruebas
+          path: salida/*.apk

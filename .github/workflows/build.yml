@@ -1,4 +1,4 @@
-name: Build APK
+name: Build original installable APK
 on:
   push:
   workflow_dispatch:
@@ -14,22 +14,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Compilar
+      - name: Build original debug APK
         run: gradle assembleDebug
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/callingoxa.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-      - name: Diagnosticar servicio de accesibilidad
+      - name: Verify APK package and signature
         run: |
-          echo "=== MANIFESTS MERGED ==="
-          find app/build/intermediates -path '*merged_manifests*' -name AndroidManifest.xml -type f -print -exec cat {} \;
-          echo "=== APK MANIFEST ==="
-          AAPT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt"
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -A18 -B4 -E 'VolumeAccessibilityService|accessibilityservice|BIND_ACCESSIBILITY_SERVICE'
-          echo "=== ACCESSIBILITY CONFIG INSIDE APK ==="
-          "$AAPT" dump xmltree "$APK" res/xml/accessibility_config.xml
+          test -s "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: CallingOxa-apk
+          name: CallingOxa-original-recovered
           path: app/build/outputs/apk/debug/app-debug.apk

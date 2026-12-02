@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.oxa.callingoxa"
+        applicationId = "com.oxa.callingoxa2"
         minSdk = 26
         targetSdk = 34
         versionCode = 2

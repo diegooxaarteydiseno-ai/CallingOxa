@@ -1,0 +1,109 @@
+name: APK de prueba 2 (partiendo del minimo que si se instala)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/pruebas2.yml"
+jobs:
+  variantes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Generar los manifiestos de cada paso
+        run: |
+          mkdir -p manifiestos salida
+          python3 - <<'PY'
+          HEAD = '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+          PERMS = """
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+          """
+          APP_OPEN = """
+              <application
+                  android:allowBackup="true"
+                  android:icon="@drawable/ic_launcher"
+                  android:label="CallingOxa"
+                  android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <activity
+                      android:name=".CallActivity"
+                      android:exported="false"
+                      android:showWhenLocked="true"
+                      android:turnScreenOn="true"
+                      android:excludeFromRecents="true"
+                      android:launchMode="singleTask" />
+          """
+          VOL = """
+                  <service
+                      android:name=".VolumeService"
+                      android:exported="false"
+                      android:foregroundServiceType="mediaPlayback" />
+          """
+          ACC = """
+                  <service
+                      android:name=".VolumeAccessibilityService"
+                      android:exported="true"
+                      android:label="@string/accessibility_service_label"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.accessibilityservice"
+                          android:resource="@xml/accessibility_config" />
+                  </service>
+          """
+          END = "    </application>\n</manifest>\n"
+          pasos = {
+              "1-pantallas-completas": HEAD + APP_OPEN + END,
+              "2-con-permisos": HEAD + PERMS + APP_OPEN + END,
+              "3-con-servicio-volumen": HEAD + PERMS + APP_OPEN + VOL + END,
+              "4-con-accesibilidad": HEAD + PERMS + APP_OPEN + VOL + ACC + END,
+          }
+          for nombre, texto in pasos.items():
+              open(f"manifiestos/{nombre}.xml", "w", encoding="utf-8").write(texto)
+          PY
+
+      - name: Compilar cada paso con firma debug estandar
+        run: |
+          for m in manifiestos/*.xml; do
+            n=$(basename "$m" .xml)
+            cp "$m" app/src/main/AndroidManifest.xml
+            gradle assembleDebug -q
+            cp app/build/outputs/apk/debug/app-debug.apk "salida/$n.apk"
+          done
+          ls -l salida
+
+      - name: Diagnostico
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          for f in salida/*.apk; do
+            echo "=================== $f"
+            "$BT/apksigner" verify "$f" && echo "firma OK"
+            "$BT/aapt" dump badging "$f" | grep -E "^(package|uses-permission|service|launchable)" || true
+            "$BT/aapt" dump xmltree "$f" AndroidManifest.xml | grep -E "service|E: activity|accessibilityservice" | head -8 || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APK-pruebas-2
+          path: salida/*.apk

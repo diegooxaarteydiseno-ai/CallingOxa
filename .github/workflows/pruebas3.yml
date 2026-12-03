@@ -1,0 +1,76 @@
+name: APK de prueba 3 (accesibilidad si/no)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/pruebas3.yml"
+jobs:
+  variantes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: 5 - sin accesibilidad (volumen por servicio, como la original)
+        run: |
+          mkdir -p salida
+          python3 - <<'PY'
+          import re
+          p = "app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          s = re.sub(r"\n\s*<service\s+android:name=\"\.VolumeAccessibilityService\".*?</service>", "", s, flags=re.S)
+          open(p, "w", encoding="utf-8").write(s)
+          p = "app/src/main/java/com/oxa/callingoxa/MainActivity.kt"
+          s = open(p, encoding="utf-8").read()
+          s = s.replace("private fun accessibilityEnabled(): Boolean {",
+                        "private fun accessibilityEnabled(): Boolean {\n        if (true) return true", 1)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+          gradle assembleDebug -q
+          cp app/build/outputs/apk/debug/app-debug.apk salida/5-sin-accesibilidad.apk
+          git checkout -- app
+
+      - name: 6 - accesibilidad con configuracion minima
+        run: |
+          cat > app/src/main/res/xml/accessibility_config.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric" />
+          XML
+          gradle assembleDebug -q
+          cp app/build/outputs/apk/debug/app-debug.apk salida/6-acc-config-minima.apk
+          git checkout -- app
+
+      - name: 7 - accesibilidad declarada sin archivo de configuracion
+        run: |
+          python3 - <<'PY'
+          import re
+          p = "app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          s = re.sub(r"\n\s*<meta-data\s+android:name=\"android\.accessibilityservice\".*?/>", "", s, flags=re.S)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+          gradle assembleDebug -q
+          cp app/build/outputs/apk/debug/app-debug.apk salida/7-acc-sin-config.apk
+          git checkout -- app
+
+      - name: Diagnostico
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          for f in salida/*.apk; do
+            echo "=================== $f"
+            "$BT/apksigner" verify "$f" && echo "firma OK"
+            echo "servicios:"; "$BT/aapt" dump xmltree "$f" AndroidManifest.xml | grep -E "E: service|android:name.*Service|accessibilityservice" | head -8 || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APK-pruebas-3
+          path: salida/*.apk

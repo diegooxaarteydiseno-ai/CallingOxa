@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - ".github/workflows/pruebas3.yml"
+permissions:
+  contents: write
 jobs:
   variantes:
     runs-on: ubuntu-latest
@@ -74,3 +76,13 @@ jobs:
         with:
           name: APK-pruebas-3
           path: salida/*.apk
+
+      - name: Publicar los APK para descarga directa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete pruebas-3 --repo "${{ github.repository }}" -y --cleanup-tag || true
+          gh release create pruebas-3 salida/*.apk --repo "${{ github.repository }}" \
+            --title "APK de prueba 3" \
+            --notes "5 sin accesibilidad, 6 accesibilidad con config minima, 7 accesibilidad sin config" \
+            --target "${{ github.sha }}"

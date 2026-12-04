@@ -1,0 +1,85 @@
+name: APK de prueba 4 (solo accesibilidad, como la original)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/pruebas4.yml"
+permissions:
+  contents: write
+jobs:
+  variantes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ee04ff8
+          path: original
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: 8 - la original exacta del 28/11
+        run: |
+          mkdir -p salida
+          cd original
+          gradle assembleDebug -q
+          cp app/build/outputs/apk/debug/app-debug.apk ../salida/8-original-28nov.apk
+
+      - name: Preparar fuente solo accesibilidad
+        run: |
+          python3 - <<'PY'
+          import re
+          p = "app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          s = re.sub(r"\n[ \t]*<uses-permission android:name=\"android\.permission\.FOREGROUND_SERVICE[A-Z_]*\" />", "", s)
+          s = re.sub(r"\n\s*<service\s+android:name=\"\.VolumeService\".*?/>", "", s, flags=re.S)
+          open(p, "w", encoding="utf-8").write(s)
+          p = "app/src/main/java/com/oxa/callingoxa/MainActivity.kt"
+          s = open(p, encoding="utf-8").read()
+          viejo = "ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))"
+          nuevo = "try { " + viejo + " } catch (e: Exception) { }"
+          s = s.replace(viejo, nuevo)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+          echo "--- manifiesto resultante"; sed -n '1,12p;/<service/,/<\/service>/p' app/src/main/AndroidManifest.xml
+
+      - name: 9 - solo accesibilidad, identificador callingoxa2
+        run: |
+          gradle assembleDebug -q
+          cp app/build/outputs/apk/debug/app-debug.apk salida/9-solo-accesibilidad.apk
+
+      - name: 10 - solo accesibilidad, identificador original
+        run: |
+          sed -i 's/applicationId = "com.oxa.callingoxa2"/applicationId = "com.oxa.callingoxa"/' app/build.gradle.kts
+          gradle assembleDebug -q
+          cp app/build/outputs/apk/debug/app-debug.apk salida/10-solo-accesibilidad-id-original.apk
+
+      - name: Diagnostico
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          for f in salida/*.apk; do
+            echo "=================== $f"
+            "$BT/apksigner" verify "$f" && echo "firma OK"
+            "$BT/aapt" dump badging "$f" | grep -E "^(package|uses-permission)" || true
+            "$BT/aapt" dump xmltree "$f" AndroidManifest.xml | grep -E "android:name.*Service" || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APK-pruebas-4
+          path: salida/*.apk
+
+      - name: Publicar para descarga directa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete pruebas-4 --repo "${{ github.repository }}" -y --cleanup-tag || true
+          gh release create pruebas-4 salida/*.apk --repo "${{ github.repository }}" \
+            --title "APK de prueba 4" \
+            --notes "8 original exacta 28/11, 9 solo accesibilidad, 10 solo accesibilidad con id original" \
+            --target "${{ github.sha }}"

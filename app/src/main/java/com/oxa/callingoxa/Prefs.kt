@@ -31,5 +31,13 @@ object Prefs {
         sp(c).edit().putBoolean("setupDone", true).apply()
     }
 
+    // true mientras esperamos que el usuario active el servicio en Accesibilidad
+    fun waitingAccessibility(c: Context): Boolean =
+        sp(c).getBoolean("waitingAccessibility", false)
+
+    fun setWaitingAccessibility(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean("waitingAccessibility", v).apply()
+    }
+
     fun photoFile(c: Context): File = File(c.filesDir, "contact.jpg")
 }

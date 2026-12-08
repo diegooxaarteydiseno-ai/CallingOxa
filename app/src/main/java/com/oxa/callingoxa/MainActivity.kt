@@ -3,6 +3,7 @@ package com.oxa.callingoxa
 import android.Manifest
 import android.app.AlertDialog
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -332,7 +333,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 .setPositiveButton("Continuar") { _, _ ->
                     Prefs.setSetupDone(this)
-                    requestNext()
+                    continueSetup()
                 }
                 .setCancelable(false)
                 .show()
@@ -340,11 +341,86 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onResume() {
-    super.onResume()
-    if (Prefs.active(this) && nextMissing() == -1) {
-        ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))
+        super.onResume()
+        if (Prefs.active(this) && nextMissing() == -1 && accessibilityEnabled()) {
+            ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))
+        }
+        updateStatus()
+        if (Prefs.setupDone(this)) continueSetup()
     }
-    updateStatus()
+
+    private var askedNotif = false
+    private var askedFull = false
+    private var guideShown = false
+
+    // Flujo de instalación: notificaciones -> pantalla completa -> guía de accesibilidad
+    private fun continueSetup() {
+        when {
+            nextMissing() == 0 && !askedNotif -> {
+                askedNotif = true
+                requestNext()
+            }
+            nextMissing() == 2 && !askedFull -> {
+                askedFull = true
+                requestNext()
+            }
+            !accessibilityEnabled() && !guideShown -> {
+                guideShown = true
+                showAccessibilityGuide()
+            }
+        }
+    }
+
+    private fun showAccessibilityGuide() {
+        AlertDialog.Builder(this)
+            .setTitle("Un último paso: Accesibilidad")
+            .setMessage(
+                "Te vamos a llevar a los ajustes de Accesibilidad para que nos des permiso.\n\n" +
+                    "1. Entra en \"Aplicaciones instaladas\" (en algunos móviles, " +
+                    "\"Aplicaciones descargadas\" o \"Servicios instalados\").\n" +
+                    "2. Pulsa CallingOxa.\n" +
+                    "3. Activa el interruptor y pulsa Permitir.\n\n" +
+                    "Si Android dice \"Ajuste restringido\" o el interruptor sale en gris, " +
+                    "es porque la APK se instaló fuera de Google Play. Haz esto:\n" +
+                    "1. Ve a Ajustes > Aplicaciones > CallingOxa.\n" +
+                    "2. Toca el menú de tres puntos de arriba a la derecha.\n" +
+                    "3. Pulsa \"Permitir ajustes restringidos\" y confirma.\n" +
+                    "4. Vuelve a Accesibilidad y activa CallingOxa.\n\n" +
+                    "La opción de ajustes restringidos solo aparece después de intentar " +
+                    "activar el servicio una vez.\n\n" +
+                    "Cuando lo actives, volverás automáticamente a esta pantalla."
+            )
+            .setPositiveButton("Ir a Accesibilidad") { _, _ ->
+                Prefs.setWaitingAccessibility(this, true)
+                openAccessibilitySettings()
+            }
+            .setNegativeButton("Ahora no", null)
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun accessibilityEnabled(): Boolean {
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return VolumeAccessibilityService.running
+        val expected = ComponentName(this, VolumeAccessibilityService::class.java)
+        return enabledServices.split(':').any {
+            ComponentName.unflattenFromString(it) == expected
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        Prefs.setWaitingAccessibility(this, true)
+        val serviceComponent = ComponentName(this, VolumeAccessibilityService::class.java)
+        val detailIntent = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+            .putExtra(Intent.EXTRA_COMPONENT_NAME, serviceComponent)
+            .putExtra(":settings:fragment_args_key", serviceComponent.flattenToString())
+        try {
+            startActivity(detailIntent)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
     }
 
     override fun onPause() {
@@ -408,18 +484,25 @@ class MainActivity : AppCompatActivity() {
                     )
                 )
             }
+            else -> if (!accessibilityEnabled()) {
+                guideShown = true
+                showAccessibilityGuide()
+            }
         }
     }
 
     private fun updateStatus() {
-    val missing = nextMissing()
-    status.text = when {
-        missing != -1 -> "Faltan permisos"
-        Prefs.active(this) -> "Activo"
-        else -> "Todo listo"
-    }
-    permBtn.visibility = if (missing == -1) View.GONE else View.VISIBLE
-    toggleLabel.text = if (Prefs.active(this)) "DESACTIVAR" else "ACTIVAR"
+        val missing = nextMissing()
+        val accessibilityOn = accessibilityEnabled()
+        status.text = when {
+            missing != -1 -> "Faltan permisos del teléfono"
+            !accessibilityOn -> "Falta activar CallingOxa en Accesibilidad"
+            Prefs.active(this) -> "Activo"
+            else -> "Accesibilidad habilitada · listo para activar"
+        }
+        permBtn.visibility =
+            if (missing == -1 && accessibilityOn) View.GONE else View.VISIBLE
+        toggleLabel.text = if (Prefs.active(this)) "DESACTIVAR" else "ACTIVAR"
     }
 
     private fun toggleService() {
@@ -429,7 +512,7 @@ class MainActivity : AppCompatActivity() {
             updateStatus()
             return
         }
-        if (!VolumeAccessibilityService.running) {
+        if (!accessibilityEnabled()) {
             AlertDialog.Builder(this)
                 .setTitle("Uso del servicio de accesibilidad")
                 .setMessage(
@@ -441,10 +524,14 @@ class MainActivity : AppCompatActivity() {
                         "con terceros.\n\n" +
                         "Mientras CallingOxa esté activada, los botones de volumen no " +
                         "cambiarán el volumen del teléfono.\n\n" +
-                        "Para activarlo, habilita CallingOxa en los ajustes de Accesibilidad."
+                        "Para activarlo, habilita CallingOxa en los ajustes de Accesibilidad, " +
+                        "en \"Aplicaciones instaladas\" o \"Aplicaciones descargadas\".\n\n" +
+                        "Si el interruptor sale bloqueado como \"Ajuste restringido\", primero " +
+                        "permite los ajustes restringidos en Ajustes > Aplicaciones > " +
+                        "CallingOxa > menú de tres puntos, y después vuelve a Accesibilidad."
                 )
                 .setPositiveButton("Acepto") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    openAccessibilitySettings()
                 }
                 .setNegativeButton("No acepto", null)
                 .setCancelable(false)
@@ -452,6 +539,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Prefs.setActive(this, true)
+        ContextCompat.startForegroundService(this, Intent(this, VolumeService::class.java))
         updateStatus()
     }
 }

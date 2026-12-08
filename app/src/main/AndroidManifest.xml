@@ -11,7 +11,7 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
-        android:label="CallingOxa"
+        android:label="@string/app_name"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
         <activity
@@ -37,10 +37,12 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <service
-            android:name=".VolumeAccessibilityService"
+            android:name="com.oxa.callingoxa.VolumeAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:enabled="true"
             android:exported="true"
-            android:label="CallingOxa">
+            android:label="@string/accessibility_service_label"
+            android:description="@string/accessibility_description">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
